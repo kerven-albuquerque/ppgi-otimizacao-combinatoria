@@ -1,0 +1,16 @@
+#!/bin/bash
+
+make >&2
+
+echo "Instance,Selection,Opt,Time"
+
+for instance in instances/*; do
+  size=$(echo "$instance" | grep -oE '[0-9]+')
+  if ((size > 0 && size < 30)) && [[ "$instance" != "instances/ulysses22.tsp" ]]; then
+    opt=$(cat "${instance//instances/opt}")
+    ub=$((opt + 1))
+    ./tsp "$instance" BFS "$ub"
+    ./tsp "$instance" DFS "$ub"
+    ./tsp "$instance" MIN "$ub"
+  fi
+done
