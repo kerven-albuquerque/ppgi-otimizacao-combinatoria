@@ -1,0 +1,39 @@
+#!/bin/bash
+# Uso: ./run [tamanho_maximo]   (padrão: 30 vértices)
+
+max_size=${1:-30}
+
+make >&2
+
+mkdir -p out
+outtime=$(date -Iseconds)
+report="out/$outtime.csv"
+logs="out/$outtime.log"
+
+{
+  echo "Instance,Selection,Opt,Time"
+
+  for instance in ../instances/tsp/*.tsp; do
+    size=$(echo "$instance" | grep -oE '[0-9]+')
+    if ((size > 0 && size <= max_size)); then
+      opt_file="../instances/tsp-opt/$(basename "$instance")"
+      if [ -f "$opt_file" ]; then
+        opt=$(cat "$opt_file")
+      else
+        opt="9999"
+      fi
+      ub=$((opt + 1))
+
+      printf '\n\nInstance %s - BFS' "$instance" >&2
+      ./tsp "$instance" BFS "$ub"
+
+      printf '\n\nInstance %s - DFS' "$instance" >&2
+      ./tsp "$instance" DFS "$ub"
+
+      printf '\n\nInstance %s - BB' "$instance" >&2
+      ./tsp "$instance" BB "$ub"
+    fi
+  done
+} > >(tee "$report") 2> >(tee "$logs" >&2)
+
+echo "Report written to $report" >&2
