@@ -8,7 +8,6 @@
 #include <fstream>
 #include <math.h>
 #include <memory>
-using namespace std;
 
 class Data{
 public:
@@ -23,16 +22,16 @@ public:
 	inline double getYCoord(int i){return yCoord[i-1];}
 	inline bool getExplicitCoord(){return explicitCoord; };
 
-	string getInstanceName();                    //Get instance's name
+	std::string getInstanceName();                    //Get instance's name
 
 private:
-	string instaceName;
+	std::string instaceName;
 	int nbOfPar;
 
 	int dimension;
 
-	shared_ptr<double*[]> distMatrix;
-	shared_ptr<double[]> xCoord, yCoord;
+	std::shared_ptr<double*[]> distMatrix;
+	std::shared_ptr<double[]> xCoord, yCoord;
 
 	//Computing Distances
 	static double CalcDistEuc ( double *, double *, int , int );
