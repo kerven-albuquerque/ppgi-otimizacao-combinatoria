@@ -1,0 +1,40 @@
+#!/bin/bash
+# Uso: ./run [tamanho_maximo]   (padrão: 300 vértices)
+
+max_size=${1:-300}
+
+make >&2 || exit 1
+
+mkdir -p out
+outtime=$(date -Iseconds)
+report="out/$outtime.csv"
+logs="out/$outtime.log"
+
+{
+  echo "Instance,Size,Opt,UB,LB,Status,Tree_Size,Time"
+
+  for instance in ../instances/tsp/*.tsp; do
+    name=$(basename "$instance" .tsp)
+    size=$(echo "$name" | grep -oE '[0-9]+' | head -1)
+    if [ -z "$size" ] || ((size > max_size)); then
+      continue
+    fi
+
+    opt_file="../instances/tsp-opt/$name.tsp"
+
+    printf '\n\nInstance %s\n' "$instance" >&2
+    if [ -f "$opt_file" ]; then
+      opt=$(tr -d '[:space:]' < "$opt_file")
+      output=$(./bnc "$instance" $((opt + 1)) 2>&1 | tee /dev/stderr)
+    else
+      opt=""
+      output=$(./bnc "$instance" 2>&1 | tee /dev/stderr)
+    fi
+
+    field() { grep -m1 "^$1: " <<< "$output" | cut -d' ' -f2-; }
+
+    echo "$name,$size,$opt,$(field UB),$(field LB),$(field Status),$(field Tree_Size),$(field Total_Time)"
+  done
+} > >(tee "$report") 2> >(tee "$logs" >&2)
+
+echo "Report written to $report" >&2
