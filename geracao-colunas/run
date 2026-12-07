@@ -1,0 +1,39 @@
+#!/bin/bash
+# Uso: ./run [tamanho_maximo]   (padrão: 500 itens, ou seja, todas as instâncias)
+
+max_size=${1:-500}
+
+make >&2 || exit 1
+
+mkdir -p out
+outtime=$(date -Iseconds)
+report="out/$outtime.csv"
+logs="out/$outtime.log"
+
+{
+  echo "Instance,Size,Opt,LB,LB_Ceil,Columns,Status,Time"
+
+  for instance in ../instances/bpp/*.BPP; do
+    name=$(basename "$instance" .BPP)
+    size=$(head -1 "$instance" | tr -d '[:space:]')
+    if [ -z "$size" ] || ((size > max_size)); then
+      continue
+    fi
+
+    opt_file="../instances/bpp-opt/$name.BPP"
+    if [ -f "$opt_file" ]; then
+      opt=$(tr -d '[:space:]' < "$opt_file")
+    else
+      opt=""
+    fi
+
+    printf '\n\nInstance %s\n' "$instance" >&2
+    output=$(./cg "$instance" 2>&1 | tee /dev/stderr)
+
+    field() { grep -m1 "^$1: " <<< "$output" | cut -d' ' -f2-; }
+
+    echo "$name,$size,$opt,$(field LB),$(field LB_Ceil),$(field Columns),$(field Status),$(field Total_Time)"
+  done
+} > >(tee "$report") 2> >(tee "$logs" >&2)
+
+echo "Report written to $report" >&2
