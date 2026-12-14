@@ -2,38 +2,45 @@
 #include "SearchTree.h"
 #include "Node.h"
 #include "Data.h"
-#include "BranchAndBoundData.h"
-#include "Log.h"
+#include "BranchingTreeLog.h"
 
 template <SearchTree Tree>
-double branchAndBound(Data &instanceData, double upperBound)
+std::pair<double, long> branchAndBound(Data &instanceData, double upperBound)
 {
   Tree tree;
-  BranchAndBoundData data(upperBound);
 
   MinimumAssignment minAssignmentProblem(instanceData);
-  logHeader();
-  logNode(data, 0, false);
+  BranchingTreeLog treeLog({{"IInf", 4}});
 
   auto root = Node(minAssignmentProblem);
+  treeLog.open(root.lowerBound);
   tree.push(std::move(root));
-  data.activeBounds.insert(root.lowerBound);
 
   while (not tree.empty())
   {
     auto node = tree.pop();
-    data.activeBounds.erase(data.activeBounds.find(node.lowerBound));
-    data.nodeCount++;
+    treeLog.close(node.lowerBound);
 
-    logNode(data, tree.size(), node.feasible, node.subtours.size(), node.lowerBound);
+    auto logNode = [&]
+    {
+      Cell subtours = node.subtours.size() > 1 ? Cell(node.subtours.size()) : std::nullopt;
+      treeLog.node(node.lowerBound, {subtours});
+    };
 
-    if (node.lowerBound > data.upperBound)
+    if (node.lowerBound > upperBound)
+    {
+      logNode();
       continue;
+    }
 
     if (node.feasible)
     {
-      if (node.lowerBound < data.upperBound)
-        data.upperBound = node.lowerBound;
+      if (node.lowerBound < upperBound)
+      {
+        upperBound = node.lowerBound;
+        treeLog.incumbent(upperBound);
+      }
+      logNode();
       continue;
     }
 
@@ -43,14 +50,16 @@ double branchAndBound(Data &instanceData, double upperBound)
     {
       auto next = node.child(std::pair(subtour[i - 1], subtour[i]), minAssignmentProblem);
 
-      if (next.lowerBound <= data.upperBound)
+      if (next.lowerBound <= upperBound)
       {
+        treeLog.open(next.lowerBound);
         tree.push(std::move(next));
-        data.activeBounds.insert(next.lowerBound);
       }
     }
+
+    logNode();
   }
 
-  logFooter();
-  return data.upperBound;
+  treeLog.finish();
+  return {upperBound, treeLog.nodes()};
 }

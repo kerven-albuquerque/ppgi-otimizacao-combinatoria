@@ -2,58 +2,65 @@
 #include "SearchTree.h"
 #include "Node.h"
 #include "Data.h"
-#include "BranchAndBoundData.h"
-#include "Log.h"
+#include "BranchingTreeLog.h"
 
 template <SearchTree Tree>
-double branchAndBound(Data &instanceData, double upperBound)
+std::pair<double, long> branchAndBound(Data &instanceData, double upperBound)
 {
   Tree tree;
-  BranchAndBoundData data(upperBound);
+  unsigned iterationCount = 0;
 
   LagrangianRelaxation relaxation(instanceData);
-  logHeader();
-  logNode(data, 0, false);
+  BranchingTreeLog treeLog({{"IInf", 4}, {"ItCnt", 9}, {"Depth", 5}});
 
-  auto root = Node(relaxation, data.upperBound);
-  data.iterationCount += root.iterations;
-  data.activeBounds.insert(root.lowerBound);
+  auto root = Node(relaxation, upperBound);
+  iterationCount += root.iterations;
+  treeLog.open(root.lowerBound);
   tree.push(std::move(root));
 
   while (not tree.empty())
   {
     auto node = tree.pop();
-    data.activeBounds.erase(data.activeBounds.find(node.lowerBound));
-    data.nodeCount++;
+    treeLog.close(node.lowerBound);
 
-    logNode(data, tree.size(), node.feasible, node.infeasibilities, node.lowerBound, node.forbiddenArcs.size());
+    auto logNode = [&]
+    {
+      Cell infeasibilities = node.infeasibilities > 0 ? Cell(node.infeasibilities) : std::nullopt;
+      treeLog.node(node.lowerBound, {infeasibilities, iterationCount, node.forbiddenArcs.size()});
+    };
 
-    if (node.lowerBound > data.upperBound)
+    if (node.lowerBound > upperBound)
+    {
+      logNode();
       continue;
+    }
 
     if (node.feasible)
     {
-      if (node.lowerBound < data.upperBound)
+      if (node.lowerBound < upperBound)
       {
-        data.upperBound = node.lowerBound;
-        data.hasIncumbent = true;
+        upperBound = node.lowerBound;
+        treeLog.incumbent(upperBound);
       }
+      logNode();
       continue;
     }
 
     for (auto e : node.chosenEdges)
     {
-      auto next = node.child(e, relaxation, data.upperBound);
-      data.iterationCount += next.iterations;
+      auto next = node.child(e, relaxation, upperBound);
+      iterationCount += next.iterations;
 
-      if (next.lowerBound <= data.upperBound)
+      if (next.lowerBound <= upperBound)
       {
-        data.activeBounds.insert(next.lowerBound);
+        treeLog.open(next.lowerBound);
         tree.push(std::move(next));
       }
     }
+
+    logNode();
   }
 
-  logFooter();
-  return data.upperBound;
+  treeLog.finish({std::nullopt, iterationCount, std::nullopt});
+  return {upperBound, treeLog.nodes()};
 }

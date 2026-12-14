@@ -3,6 +3,7 @@
 #include <fstream>
 #include <cmath>
 #include <ilcplex/ilocplex.h>
+#include "Logger.h"
 
 constexpr double EPS = 1e-6;
 
@@ -80,14 +81,6 @@ int main(int argc, char **argv)
   for (auto &i : w)
     in >> i;
 
-  std::vector<std::vector<bool>> lambdaDesc;
-  for (int i = 0; i < n; i++)
-  {
-    std::vector<bool> v(n);
-    v[i] = true;
-    lambdaDesc.push_back(v);
-  }
-
   IloEnv env;
   IloModel model(env);
 
@@ -105,8 +98,17 @@ int main(int argc, char **argv)
 
   double timeBefore = cplex.getTime();
 
+  ProgressTable table({
+      {"Iter", 7},
+      {"Master Obj", 10, 2},
+      {"Reduced Cost", 12, 4},
+  });
+  table.header();
+
+  long iteration = 0;
   while (true)
   {
+    iteration++;
     cplex.solve();
 
     std::vector<double> p(n);
@@ -117,8 +119,11 @@ int main(int argc, char **argv)
     auto newLambda = pricing(w, p, c, valor);
 
     double custoReduzido = 1 - valor;
-    std::cout << "Reduced_Cost: " << custoReduzido << "\n";
-    if (custoReduzido >= -EPS)
+    bool convergiu = custoReduzido >= -EPS;
+
+    table.row({iteration, cplex.getObjValue(), custoReduzido}, false, convergiu);
+
+    if (convergiu)
       break;
 
     IloNumColumn col = obj(1.0);
@@ -128,35 +133,20 @@ int main(int argc, char **argv)
         col += constraints[i](1.0);
     }
     lambda.add(IloNumVar(col, 0.0, IloInfinity, ILOFLOAT));
-    lambdaDesc.push_back(newLambda);
     col.end();
   }
 
+  table.footer();
+
   double timeAfter = cplex.getTime();
 
-  std::cout << "Solution:" << std::endl;
-  for (IloInt j = 0; j < lambda.getSize(); j++)
-  {
-    double v = cplex.getValue(lambda[j]);
-    if (v <= EPS)
-      continue;
-
-    std::cout << "  " << v << " x {";
-    bool first = true;
-    for (int i = 0; i < n; i++)
-      if (lambdaDesc[j][i])
-      {
-        std::cout << (first ? "" : ", ") << i;
-        first = false;
-      }
-    std::cout << "}" << std::endl;
-  }
-
-  std::cout << "Columns: " << lambda.getSize() - n << std::endl;
-  std::cout << "Total_Time: " << timeAfter - timeBefore << std::endl;
-  std::cout << "LB: " << cplex.getObjValue() << std::endl;
-  std::cout << "LB_Ceil: " << std::ceil(cplex.getObjValue() - EPS) << std::endl;
-  std::cout << "Status: " << cplex.getStatus() << std::endl;
+  logSummary({
+      {"Columns", lambda.getSize() - n},
+      {"Total_Time", timeAfter - timeBefore},
+      {"LB", cplex.getObjValue()},
+      {"LB_Ceil", std::ceil(cplex.getObjValue() - EPS)},
+      {"Status", cplex.getStatus()},
+  });
 
   env.end();
   return 0;

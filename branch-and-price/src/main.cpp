@@ -3,10 +3,24 @@
 #include <fstream>
 #include <cmath>
 #include <stack>
-#include <tuple>
 #include <ilcplex/ilocplex.h>
+#include "Logger.h"
+#include "BranchingTreeLog.h"
 
 constexpr double EPS = 1e-6;
+
+struct Branching
+{
+  bool separar;
+  int i;
+  int j;
+};
+
+struct Node
+{
+  std::vector<Branching> branchings;
+  int parentLB;
+};
 
 int main(int argc, char **argv)
 {
@@ -22,7 +36,7 @@ int main(int argc, char **argv)
   long c;
   in >> n >> c;
 
-  int UB = argc >= 3 ? std::stoi(argv[2]) : n + 1;
+  int upperBound = argc >= 3 ? std::stoi(argv[2]) : n + 1;
   const int M = n + 1;
 
   std::vector<int> w(n);
@@ -37,9 +51,7 @@ int main(int argc, char **argv)
     lambdaDesc.push_back(v);
   }
 
-  std::vector<int> solution;
   double rootLB = -1;
-  long treeSize = 0;
 
   IloEnv env;
 
@@ -77,21 +89,26 @@ int main(int argc, char **argv)
 
   double timeBefore = cplexPMR.getTime();
 
-  std::stack<std::vector<std::tuple<int, int, int>>> q;
-  q.push({});
+  BranchingTreeLog treeLog({{"Depth", 5}, {"Columns", 7}});
 
-  while (not q.empty())
+  std::stack<Node> branchingTree;
+  branchingTree.push({{}, 0});
+  treeLog.open(0);
+
+  bool hasIncumbent = false;
+
+  while (not branchingTree.empty())
   {
-    auto top = q.top();
-    q.pop();
-    treeSize++;
+    auto [top, parentLB] = branchingTree.top();
+    branchingTree.pop();
+    treeLog.close(parentLB);
 
     for (auto [separar, next_i, next_j] : top)
     {
       for (int k = 0; k < lambdaDesc.size(); k++)
       {
-        if ((separar == 1 and lambdaDesc[k][next_i] and lambdaDesc[k][next_j]) or
-            (separar == 2 and lambdaDesc[k][next_i] != lambdaDesc[k][next_j]))
+        if ((separar and lambdaDesc[k][next_i] and lambdaDesc[k][next_j]) or
+            (not separar and lambdaDesc[k][next_i] != lambdaDesc[k][next_j]))
           lambda[k].setUB(0.0);
       }
     }
@@ -99,15 +116,14 @@ int main(int argc, char **argv)
     IloRangeArray br(env);
     for (auto [separar, i, j] : top)
     {
-      if (separar == 1)
+      if (separar)
         br.add(x[i] + x[j] <= 1);
-      else if (separar == 2)
+      else
         br.add(x[i] - x[j] == 0);
     }
     modelSP.add(br);
 
-    int lb = -1;
-    double custoReduzido = -1;
+    int lowerBound = -1;
     while (true)
     {
       cplexPMR.solve();
@@ -120,10 +136,10 @@ int main(int argc, char **argv)
         objSP.setLinearCoef(x[i], pi[i]);
       cplexSP.solve();
 
-      custoReduzido = 1 - cplexSP.getObjValue();
+      double custoReduzido = 1 - cplexSP.getObjValue();
       if (custoReduzido >= -EPS)
       {
-        lb = std::ceil(cplexPMR.getObjValue() - EPS);
+        lowerBound = std::ceil(cplexPMR.getObjValue() - EPS);
         break;
       }
 
@@ -142,11 +158,11 @@ int main(int argc, char **argv)
       col.end();
     }
 
-    std::cout << "Reduced_Cost: " << custoReduzido << "\n";
-
     IloNumArray vals(env);
     cplexPMR.getValues(vals, lambda);
     double artVal = cplexPMR.getValue(art);
+    double nodeObj = cplexPMR.getObjValue();
+    int depth = top.size();
 
     modelSP.remove(br);
     br.end();
@@ -155,14 +171,15 @@ int main(int argc, char **argv)
     {
       for (int k = 0; k < lambdaDesc.size(); k++)
       {
-        if ((separar == 1 and lambdaDesc[k][next_i] and lambdaDesc[k][next_j]) or
-            (separar == 2 and lambdaDesc[k][next_i] != lambdaDesc[k][next_j]))
+        if ((separar and lambdaDesc[k][next_i] and lambdaDesc[k][next_j]) or
+            (not separar and lambdaDesc[k][next_i] != lambdaDesc[k][next_j]))
           lambda[k].setUB(IloInfinity);
       }
     }
 
-    if (lb >= UB or artVal > EPS)
+    if (lowerBound >= upperBound or artVal > EPS)
     {
+      treeLog.node(artVal > EPS ? std::nullopt : Cell(nodeObj), {depth, lambdaDesc.size() - n});
       vals.end();
       continue;
     }
@@ -193,53 +210,42 @@ int main(int argc, char **argv)
 
     if (best_i == -1)
     {
-      UB = lb;
+      upperBound = lowerBound;
+      hasIncumbent = true;
+      treeLog.incumbent(upperBound);
 
-      solution.clear();
-      for (int k = 0; k < lambdaDesc.size(); k++)
-      {
-        if (vals[k] > 0.5)
-          solution.push_back(k);
-      }
-
+      treeLog.node(nodeObj, {depth, lambdaDesc.size() - n});
       vals.end();
       continue;
     }
 
-    std::vector<std::tuple<int, int, int>> next1(top);
-    next1.emplace_back(1, best_i, best_j);
-    q.push(next1);
+    std::vector<Branching> next1(top);
+    next1.emplace_back(true, best_i, best_j);
+    branchingTree.push({next1, lowerBound});
+    treeLog.open(lowerBound);
 
-    std::vector<std::tuple<int, int, int>> next2(top);
-    next2.emplace_back(2, best_i, best_j);
-    q.push(next2);
+    std::vector<Branching> next2(top);
+    next2.emplace_back(false, best_i, best_j);
+    branchingTree.push({next2, lowerBound});
+    treeLog.open(lowerBound);
 
+    treeLog.node(nodeObj, {depth, lambdaDesc.size() - n});
     vals.end();
   }
 
+  treeLog.finish({std::nullopt, lambdaDesc.size() - n});
+
   double timeAfter = cplexPMR.getTime();
 
-  std::cout << "Solution: " << std::endl;
-  for (int k : solution)
-  {
-    std::cout << "- " << k << " {";
-    bool first = true;
-    for (int i = 0; i < n; i++)
-      if (lambdaDesc[k][i])
-      {
-        std::cout << (first ? "" : ", ") << i;
-        first = false;
-      }
-    std::cout << "}" << std::endl;
-  }
-
-  std::cout << "Columns: " << lambdaDesc.size() - n << std::endl;
-  std::cout << "Total_Time: " << timeAfter - timeBefore << std::endl;
-  std::cout << "LB: " << rootLB << std::endl;
-  std::cout << "LB_Ceil: " << std::ceil(rootLB - EPS) << std::endl;
-  std::cout << "UB: " << UB << std::endl;
-  std::cout << "Tree_Size: " << treeSize << std::endl;
-  std::cout << "Status: " << (solution.empty() ? "Infeasible" : "Optimal") << std::endl;
+  logSummary({
+      {"Columns", lambdaDesc.size() - n},
+      {"Total_Time", timeAfter - timeBefore},
+      {"LB", rootLB},
+      {"LB_Ceil", std::ceil(rootLB - EPS)},
+      {"UB", upperBound},
+      {"Tree_Size", treeLog.nodes()},
+      {"Status", hasIncumbent ? "Optimal" : "Infeasible"},
+  });
 
   env.end();
   return 0;

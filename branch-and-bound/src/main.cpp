@@ -4,6 +4,8 @@
 #include <iostream>
 #include <chrono>
 #include <limits>
+#include <tuple>
+#include "Logger.h"
 
 int main(int argc, char **argv)
 {
@@ -16,22 +18,26 @@ int main(int argc, char **argv)
   auto data = Data(2, argv[1]);
   data.read();
 
+  long treeSize = 0;
   auto t1 = std::chrono::steady_clock::now();
 
   if (strategy == BranchingStrategy::BEST_BOUND)
-    upperBound = branchAndBound<BestBoundTree>(data, upperBound);
+    std::tie(upperBound, treeSize) = branchAndBound<BestBoundTree>(data, upperBound);
   else if (strategy == BranchingStrategy::BFS)
-    upperBound = branchAndBound<BfsTree>(data, upperBound);
+    std::tie(upperBound, treeSize) = branchAndBound<BfsTree>(data, upperBound);
   else if (strategy == BranchingStrategy::DFS)
-    upperBound = branchAndBound<DfsTree>(data, upperBound);
+    std::tie(upperBound, treeSize) = branchAndBound<DfsTree>(data, upperBound);
 
   auto t2 = std::chrono::steady_clock::now();
-  auto d = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1);
+  std::chrono::duration<double> d = t2 - t1;
 
-  std::cout << data.getInstanceName() << ","
-            << strategy << ","
-            << upperBound << ","
-            << d.count() << std::endl;
+  logSummary({
+      {"Instance", data.getInstanceName()},
+      {"Strategy", strategy},
+      {"UB", upperBound},
+      {"Tree_Size", treeSize},
+      {"Total_Time", d.count()},
+  });
 
   return 0;
 }

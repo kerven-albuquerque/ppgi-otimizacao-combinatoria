@@ -18,7 +18,7 @@ CC   = gcc
 CCOPT = $(BITS_OPTION) -O3 -fPIC -fexceptions -DNDEBUG -DIL_STD -std=c++23
 CONCERTINCDIR = $(CONCERTDIR)/include
 CPLEXINCDIR   = $(CPLEXDIR)/include
-CCFLAGS = $(CCOPT) -I$(CPLEXINCDIR) -I$(CONCERTINCDIR) -I./include
+CCFLAGS = $(CCOPT) -I$(CPLEXINCDIR) -I$(CONCERTINCDIR) -I./include -I$(COMMONDIR)
 CFLAGS  = $(BITS_OPTION) -O3 -fPIC -DNDEBUG -Dinline=  # apaga "inline" do combo.c para que combo() seja exportada
 #############################
 
@@ -29,13 +29,16 @@ CCLNFLAGS = -L$(CPLEXLIBDIR) -lilocplex -lcplex -L$(CONCERTLIBDIR) -lconcert -lm
 #### diretorios com os source files e com os objs files
 SRCDIR = src
 OBJDIR = obj
+COMMONDIR = ../common
 #############################
 
 #### lista de todos os srcs e todos os objs
 CPPSRCS = $(wildcard $(SRCDIR)/*.cpp)
 CSRCS   = $(wildcard $(SRCDIR)/*.c)
+COMMONSRCS = $(wildcard $(COMMONDIR)/*.cpp)
 OBJS = $(patsubst $(SRCDIR)/%.cpp, $(OBJDIR)/%.o, $(CPPSRCS)) \
-       $(patsubst $(SRCDIR)/%.c, $(OBJDIR)/%.o, $(CSRCS))
+       $(patsubst $(SRCDIR)/%.c, $(OBJDIR)/%.o, $(CSRCS)) \
+       $(patsubst $(COMMONDIR)/%.cpp, $(OBJDIR)/%.o, $(COMMONSRCS))
 #############################
 
 #### regra principal, gera o executavel
@@ -54,7 +57,7 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.cpp
 	@mkdir -p $(OBJDIR)
 	$(CPPC) $(CCFLAGS) -c $< -o $@
 	@echo  "\033[32m \ncreating $< dependency file: \033[0m"
-	$(CPPC) -std=c++23  -MM $< > $(basename $@).d
+	$(CPPC) -std=c++23 -I$(COMMONDIR) -MM $< > $(basename $@).d
 	@mv -f $(basename $@).d $(basename $@).d.tmp #proximas tres linhas colocam o diretorio no arquivo de dependencias (g++ nao coloca, surprisingly!)
 	@sed -e 's|.*:|$(basename $@).o:|' < $(basename $@).d.tmp > $(basename $@).d
 	@rm -f $(basename $@).d.tmp
@@ -64,6 +67,12 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.c
 	@echo  "\033[31m \nCompiling $<: \033[0m"
 	@mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+#regra para os arquivos do modulo comum (../common), com o arquivo de dependencias gerado pelo proprio compilador
+$(OBJDIR)/%.o: $(COMMONDIR)/%.cpp
+	@echo  "\033[31m \nCompiling $<: \033[0m"
+	@mkdir -p $(OBJDIR)
+	$(CPPC) $(CCFLAGS) -MMD -MP -c $< -o $@
 
 #delete objetos e arquivos de dependencia
 clean:

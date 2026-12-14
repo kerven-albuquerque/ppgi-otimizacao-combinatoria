@@ -3,7 +3,7 @@
 
 max_size=${1:-30}
 
-make >&2
+make >&2 || exit 1
 
 mkdir -p out
 outtime=$(date -Iseconds)
@@ -11,7 +11,14 @@ report="out/$outtime.csv"
 logs="out/$outtime.log"
 
 {
-  echo "Instance,Selection,Opt,Time"
+  echo "Instance,Strategy,Opt,UB,Tree_Size,Time"
+
+  solve() {
+    printf '\n\nInstance %s - %s' "$instance" "$1" >&2
+    output=$(./tsp "$instance" "$1" "$ub" 2>&1 | tee /dev/stderr)
+    field() { grep -m1 "^$1: " <<< "$output" | cut -d' ' -f2-; }
+    echo "$(field Instance),$(field Strategy),$opt,$(field UB),$(field Tree_Size),$(field Total_Time)"
+  }
 
   for instance in ../instances/tsp/*.tsp; do
     size=$(echo "$instance" | grep -oE '[0-9]+')
@@ -19,14 +26,9 @@ logs="out/$outtime.log"
       opt=$(cat "../instances/tsp-opt/$(basename "$instance")")
       ub=$((opt + 1))
 
-      printf '\n\nInstance %s - BFS' "$instance" >&2
-      ./tsp "$instance" BFS "$ub"
-
-      printf '\n\nInstance %s - DFS' "$instance" >&2
-      ./tsp "$instance" DFS "$ub"
-
-      printf '\n\nInstance %s - BB' "$instance" >&2
-      ./tsp "$instance" BB "$ub"
+      solve BFS
+      solve DFS
+      solve BB
     fi
   done
 } > >(tee "$report") 2> >(tee "$logs" >&2)

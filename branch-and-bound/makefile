@@ -8,7 +8,7 @@ CPPC = g++
 #### opcoes de compilacao e includes
 CCOPT = $(BITS_OPTION) -O3 -fPIC -fexceptions -DNDEBUG -DIL_STD -std=c++23
 CONCERTINCDIR = $(CONCERTDIR)/include
-CCFLAGS = $(CCOPT)
+CCFLAGS = $(CCOPT) -I$(COMMONDIR)
 #############################
 
 #### flags do linker
@@ -17,11 +17,14 @@ CCFLAGS = $(CCOPT)
 #### diretorios com os source files e com os objs files
 SRCDIR = src
 OBJDIR = obj
+COMMONDIR = ../common
 #############################
 
 #### lista de todos os srcs e todos os objs
 SRCS = $(wildcard $(SRCDIR)/*.cpp)
-OBJS = $(patsubst $(SRCDIR)/%.cpp, $(OBJDIR)/%.o, $(SRCS))
+COMMONSRCS = $(wildcard $(COMMONDIR)/*.cpp)
+OBJS = $(patsubst $(SRCDIR)/%.cpp, $(OBJDIR)/%.o, $(SRCS)) \
+       $(patsubst $(COMMONDIR)/%.cpp, $(OBJDIR)/%.o, $(COMMONSRCS))
 #############################
 
 #### regra principal, gera o executavel
@@ -40,10 +43,16 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.cpp
 	@echo  "\033[31m \nCompiling $<: \033[0m"
 	$(CPPC) $(CCFLAGS) -c $< -o $@
 	@echo  "\033[32m \ncreating $< dependency file: \033[0m"
-	$(CPPC) -std=c++0x  -MM $< > $(basename $@).d
+	$(CPPC) -std=c++0x -I$(COMMONDIR) -MM $< > $(basename $@).d
 	@mv -f $(basename $@).d $(basename $@).d.tmp #proximas tres linhas colocam o diretorio no arquivo de dependencias (g++ nao coloca, surprisingly!)
 	@sed -e 's|.*:|$(basename $@).o:|' < $(basename $@).d.tmp > $(basename $@).d
 	@rm -f $(basename $@).d.tmp
+
+#regra para os arquivos do modulo comum (../common), com o arquivo de dependencias gerado pelo proprio compilador
+$(OBJDIR)/%.o: $(COMMONDIR)/%.cpp
+	@mkdir -p obj
+	@echo  "\033[31m \nCompiling $<: \033[0m"
+	$(CPPC) $(CCFLAGS) -MMD -MP -c $< -o $@
 
 #delete objetos e arquivos de dependencia
 clean:
