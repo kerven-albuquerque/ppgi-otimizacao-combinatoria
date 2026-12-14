@@ -66,7 +66,7 @@ int main(int argc, char **argv)
 {
   if (argc < 2)
   {
-    printf("Correct command: ./cg ../instances/bpp/instance.BPP\n");
+    std::cout << "Correct command: ./cg ../instances/bpp/instance.BPP\n";
     return 0;
   }
 
@@ -105,10 +105,10 @@ int main(int argc, char **argv)
 
   double timeBefore = cplex.getTime();
 
-  cplex.solve();
-
   while (true)
   {
+    cplex.solve();
+
     std::vector<double> p(n);
     for (int i = 0; i < n; i++)
       p[i] = cplex.getDual(constraints[i]);
@@ -130,8 +130,6 @@ int main(int argc, char **argv)
     lambda.add(IloNumVar(col, 0.0, IloInfinity, ILOFLOAT));
     lambdaDesc.push_back(newLambda);
     col.end();
-
-    cplex.solve();
   }
 
   double timeAfter = cplex.getTime();

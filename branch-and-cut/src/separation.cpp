@@ -1,50 +1,74 @@
 #include "separation.h"
-#include <numeric>
 #include <tuple>
-#include <limits>
 
 constexpr double EPS = 1e-5;
 
 vector<vector<int>> MaxBack(double **x, int n)
 {
-  vector<int> s = {0};
-  vector<int> sk = {0};
-  vector<bool> inSk(n, false);
-  vector<double> maxback_val(x[0], x[0] + n);
+  vector<vector<int>> sol;
+  vector<bool> covered(n, false);
+  int nCovered = 0;
 
-  inSk[0] = true;
-  maxback_val[0] = -1;
-
-  double cut_val = std::accumulate(x[0] + 1, x[0] + n, 0.0);
-  double mincut_val = cut_val;
-
-  for (int k = 1; k < n - 1; k++)
+  for (int kStart = 0; kStart < n and nCovered < n / 2; kStart++)
   {
-    int i = std::max_element(maxback_val.begin(), maxback_val.end()) - maxback_val.begin();
+    if (covered[kStart])
+      continue;
 
-    cut_val += 2 - 2 * maxback_val[i];
+    vector<int> s = {kStart};
+    vector<int> sk = {kStart};
+    vector<bool> inSk(n, false);
 
-    sk.push_back(i);
-    inSk[i] = true;
-    maxback_val[i] = -1;
-
+    vector<double> maxback_val(n);
     for (int j = 0; j < n; j++)
+      maxback_val[j] = (j == kStart) ? -1 : x[min(kStart, j)][max(kStart, j)];
+
+    inSk[kStart] = true;
+
+    double cut_val = 2;
+    double mincut_val = cut_val;
+
+    for (int k = 1; k < n - 1; k++)
     {
-      if (inSk[j])
-        continue;
-      maxback_val[j] += x[min(i, j)][max(i, j)];
+      int i = std::max_element(maxback_val.begin(), maxback_val.end()) - maxback_val.begin();
+
+      cut_val += 2 - 2 * maxback_val[i];
+
+      sk.push_back(i);
+      inSk[i] = true;
+      maxback_val[i] = -1;
+
+      for (int j = 0; j < n; j++)
+      {
+        if (inSk[j])
+          continue;
+        maxback_val[j] += x[min(i, j)][max(i, j)];
+      }
+
+      if (cut_val < mincut_val)
+      {
+        mincut_val = cut_val;
+        s = sk;
+      }
     }
 
-    if (cut_val < mincut_val)
+    if (mincut_val < 2 - EPS)
     {
-      mincut_val = cut_val;
-      s = sk;
+      for (int v : s)
+        if (!covered[v])
+        {
+          covered[v] = true;
+          nCovered++;
+        }
+      sol.push_back(s);
+    }
+    else
+    {
+      covered[kStart] = true;
+      nCovered++;
     }
   }
 
-  if (mincut_val < 2 - EPS)
-    return {s};
-  return {};
+  return sol;
 }
 
 tuple<double, int, int> MinCut_MaxBack(vector<bool> &inactive, double **x, int n)
@@ -103,8 +127,7 @@ void MinCut_Shrink(vector<bool> &inactive, vector<vector<int>> &members, double 
 
 vector<vector<int>> MinCut(double **x, int n)
 {
-  double mincut_val = std::numeric_limits<double>::infinity();
-  vector<int> best;
+  vector<vector<int>> sol;
 
   double **w = new double *[n];
   for (int i = 0; i < n; i++)
@@ -123,11 +146,8 @@ vector<vector<int>> MinCut(double **x, int n)
   for (int k = 1; k < n; k++)
   {
     auto [cut_val, s, t] = MinCut_MaxBack(inactive, w, n);
-    if (cut_val < mincut_val)
-    {
-      mincut_val = cut_val;
-      best = members[t];
-    }
+    if (cut_val < 2 - EPS)
+      sol.push_back(members[t]);
     MinCut_Shrink(inactive, members, w, n, s, t);
   }
 
@@ -135,7 +155,5 @@ vector<vector<int>> MinCut(double **x, int n)
     delete[] w[i];
   delete[] w;
 
-  if (mincut_val < 2 - EPS)
-    return {best};
-  return {};
+  return sol;
 }

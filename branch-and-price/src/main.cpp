@@ -8,67 +8,11 @@
 
 constexpr double EPS = 1e-6;
 
-extern "C"
-{
-  typedef struct
-  {
-    long p;
-    long w;
-    int x;
-    int index;
-  } item;
-
-  long combo(item *f, item *l, long c, long lb, long ub, int def, int relx);
-}
-
-std::vector<bool> pricing(std::vector<int> const &w, std::vector<double> const &p, long c, double &valor)
-{
-  valor = 0;
-  std::vector<bool> newLambda(w.size());
-
-  long soma = 0;
-  std::vector<item> itens;
-  for (int i = 0; i < w.size(); i++)
-  {
-    long pi = std::lround(p[i] / EPS);
-    if (pi <= 0 || w[i] > c)
-      continue;
-
-    itens.push_back({pi, w[i], 0, i});
-    soma += w[i];
-  }
-
-  if (itens.empty())
-    return newLambda;
-
-  if (soma <= c)
-  {
-    for (auto &i : itens)
-    {
-      newLambda[i.index] = true;
-      valor += p[i.index];
-    }
-    return newLambda;
-  }
-
-  combo(&itens.front(), &itens.back(), c, 0, 0, 1, 0);
-  for (auto &i : itens)
-  {
-    if (i.x)
-    {
-      newLambda[i.index] = true;
-      valor += p[i.index];
-    }
-  }
-
-  return newLambda;
-}
-
 int main(int argc, char **argv)
 {
   if (argc < 2)
   {
-    printf("Correct command: ./bnp ../instances/bpp/instance.BPP [UB]\n");
+    std::cout << "Correct command: ./bnp ../instances/bpp/instance.BPP [UB]\n";
     return 0;
   }
 
@@ -93,7 +37,7 @@ int main(int argc, char **argv)
     lambdaDesc.push_back(v);
   }
 
-  std::vector<std::size_t> solution;
+  std::vector<int> solution;
   double rootLB = -1;
   long treeSize = 0;
 
